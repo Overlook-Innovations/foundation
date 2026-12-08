@@ -18,8 +18,9 @@ use Throwable;
  * list for up to a day, and none after that. A site the platform does not
  * host has no key, and no posts.
  *
- * @phpstan-type Photo array{src: string, alt: string}
- * @phpstan-type Post array{slug: string, title: string, description: string, service: string, town: string, service_page: string|null, completed: string|null, published_at: string, body: list<string>, images: list<Photo>}
+ * @phpstan-type Photo array{src: string, alt: string, video: bool}
+ * @phpstan-type Video array{src: string, poster: string}
+ * @phpstan-type Post array{slug: string, title: string, description: string, service: string, town: string, service_page: string|null, completed: string|null, published_at: string, body: list<string>, images: list<Photo>, videos: list<Video>}
  * @phpstan-type Card array{slug: string, title: string, service: string, town: string, service_page: string|null, completed: string|null, image: Photo|null}
  */
 class ProjectPosts
@@ -184,7 +185,20 @@ class ProjectPosts
                 return null;
             }
 
-            $photos[] = ['src' => $src, 'alt' => $alt];
+            /** A still standing in for a video, on a post sent with videos alone: a page that shows the videos can skip it. */
+            $photos[] = ['src' => $src, 'alt' => $alt, 'video' => is_array($image) && ($image['video'] ?? false) === true];
+        }
+
+        /** Videos came later than the rest of a post, so one the platform does not send, or sends wrong, is left out alone. */
+        $videos = [];
+
+        foreach (is_array($post['videos'] ?? null) ? $post['videos'] : [] as $video) {
+            $src = is_array($video) ? ($video['src'] ?? null) : null;
+            $poster = is_array($video) ? ($video['poster'] ?? null) : null;
+
+            if (is_string($src) && is_string($poster) && preg_match('#^https?://[^\s"<>]+$#', $src) === 1 && preg_match('#^https?://[^\s"<>]+$#', $poster) === 1) {
+                $videos[] = ['src' => $src, 'poster' => $poster];
+            }
         }
 
         $page = $post['service_page'] ?? null;
@@ -202,6 +216,7 @@ class ProjectPosts
             'published_at' => $published,
             'body' => $paragraphs,
             'images' => $photos,
+            'videos' => $videos,
         ];
     }
 

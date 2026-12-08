@@ -47,11 +47,18 @@ it('keeps well-formed posts, newest first, and drops the rest', function () {
         post(),
         post(['slug' => 'no-photo-address', 'images' => [['src' => 'javascript:alert(1)', 'alt' => '']]]),
         post(['slug' => 'empty-body', 'body' => []]),
+        post(['slug' => 'filmed', 'published_at' => '2026-09-01T12:00:00Z', 'images' => [['src' => 'https://studio.example/post-photos/2/v0.webp', 'alt' => '', 'video' => true]], 'videos' => [
+            ['src' => 'https://studio.example/post-videos/2/0', 'poster' => 'https://studio.example/post-photos/2/v0.webp'],
+            ['src' => 'javascript:alert(1)', 'poster' => 'https://studio.example/post-photos/2/v1.webp'],
+        ]]),
     ]])]);
 
     $posts = app(ProjectPosts::class)->all();
 
-    expect(array_column($posts, 'slug'))->toBe(['seamless-run-on-elm', 'older'])
+    expect(array_column($posts, 'slug'))->toBe(['seamless-run-on-elm', 'older', 'filmed'])
+        ->and($posts[0]['videos'])->toBe([])
+        ->and($posts[2]['images'][0]['video'])->toBeTrue()
+        ->and($posts[2]['videos'])->toBe([['src' => 'https://studio.example/post-videos/2/0', 'poster' => 'https://studio.example/post-photos/2/v0.webp']])
         ->and($posts[0]['published_at'])->toBe('2026-11-20T21:00:00+00:00')
         ->and($posts[1]['service_page'])->toBeNull();
 });

@@ -15,8 +15,20 @@ export type GoogleRating = {
     as_of: string;
 };
 
-/** A photo the platform holds, at a full address. Drawn from there, never copied into public/. */
-export type PostPhoto = { src: string; alt: string };
+/**
+ * A photo the platform holds, at a full address. Drawn from there, never
+ * copied into public/. `video` marks a video's still standing in for a photo
+ * on a post sent with videos alone: a page that plays the videos skips it.
+ */
+export type PostPhoto = { src: string; alt: string; video?: boolean };
+
+/** A video the platform holds, already stripped of where it was filmed, with the still to show before it plays. */
+export type PostVideo = { src: string; poster: string };
+
+/** The photos a post page draws beside its videos: every one, less the stills that stand in for a video it plays. */
+export function photosBesideVideos(post: Pick<ProjectPost, 'images' | 'videos'>): PostPhoto[] {
+    return (post.videos ?? []).length ? post.images.filter((image) => !image.video) : post.images;
+}
 
 export type ProjectPost = {
     slug: string;
@@ -31,6 +43,8 @@ export type ProjectPost = {
     published_at: string;
     body: string[];
     images: PostPhoto[];
+    /** Absent from a platform older than video. */
+    videos?: PostVideo[];
 };
 
 /** What a list shows of a post: enough to name and link it, with its first photo. */
