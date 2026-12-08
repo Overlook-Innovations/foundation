@@ -3,10 +3,22 @@
 namespace Overlook\Foundation;
 
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Inertia\Inertia;
 use Overlook\Foundation\Console\InstallCommand;
 use Overlook\Foundation\Http\Middleware\InjectAnalyticsBeacon;
 use Overlook\Foundation\Http\Middleware\InjectReviewWidget;
+use Overlook\Foundation\Site\GoogleRating;
+use Overlook\Foundation\Site\Http\Middleware\PublicPageCookies;
+use Overlook\Foundation\Site\ProjectPosts;
+use Overlook\Foundation\Site\Seo\SitePages;
+use Overlook\Foundation\Site\SiteContent;
+use RuntimeException;
 
 /**
  * The studio's conventions, as behaviour rather than as files.
@@ -35,11 +47,21 @@ class FoundationServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__.'/../config/foundation.php', 'foundation');
 
         $this->registerObjectStorage();
+
+        $this->app->singletonIf(SiteContent::class);
+        $this->app->singletonIf(SitePages::class);
     }
 
     public function boot(): void
     {
         $this->registerReviewWidget();
+
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'foundation');
+        Blade::anonymousComponentPath(__DIR__.'/../resources/views/components', 'foundation');
+
+        if (SiteContent::present()) {
+            $this->bootSite();
+        }
 
         if ($this->app->runningInConsole()) {
             $this->commands([InstallCommand::class]);
@@ -76,6 +98,69 @@ class FoundationServiceProvider extends ServiceProvider
             $kernel->pushMiddleware(InjectReviewWidget::class);
             $kernel->pushMiddleware(InjectAnalyticsBeacon::class);
         });
+    }
+
+    /**
+     * Everything a client's marketing site does that is not its design. Only
+     * for an application with a content file: a product or a custom build that
+     * installs this package gets none of it.
+     */
+    private function bootSite(): void
+    {
+        if (! $this->app->routesAreCached()) {
+            Route::middleware('web')->group(__DIR__.'/../routes/site.php');
+        }
+
+        $this->callAfterResolving(HttpKernel::class, function (HttpKernel $kernel): void {
+            $kernel->pushMiddleware(PublicPageCookies::class);
+        });
+
+        ValidateCsrfToken::except((array) config('foundation.site.public_forms', []));
+
+        View::composer('app', fn ($view) => $view->with('site', $this->app->make(SiteContent::class)));
+
+        $this->nameTheSender();
+        $this->shareWithPages();
+    }
+
+    /**
+     * Mail goes out under the business's own name. APP_NAME is the hosting
+     * project's name on a host, which a customer should never see as the
+     * sender of their estimate confirmation.
+     */
+    private function nameTheSender(): void
+    {
+        try {
+            $business = $this->app->make(SiteContent::class)->get('business.name');
+        } catch (RuntimeException) {
+            return;
+        }
+
+        config(['mail.from.name' => config('mail.from.name') ?: (string) ($business ?: config('app.name'))]);
+    }
+
+    /**
+     * Props every page can read. A site's own HandleInertiaRequests is merged
+     * over these, so it can replace any of them.
+     */
+    private function shareWithPages(): void
+    {
+        if (! class_exists(Inertia::class)) {
+            return;
+        }
+
+        Inertia::share([
+            'name' => fn (): mixed => config('mail.from.name'),
+            'googleRating' => fn (): ?array => $this->app->make(GoogleRating::class)->current(),
+            /** Posts about finished jobs, newest first, for the lists that link to them. Empty until the platform has published one. */
+            'projectPosts' => fn (): array => $this->app->make(ProjectPosts::class)->cards(),
+            /** Read after the controller has run, so a page that set its own meta gets its own title. */
+            'seo' => function (): ?array {
+                $meta = $this->app->make(SitePages::class)->current($this->app->make(Request::class));
+
+                return $meta ? ['title' => $meta->documentTitle((string) $this->app->make(SiteContent::class)->get('business.name'))] : null;
+            },
+        ]);
     }
 
     /**

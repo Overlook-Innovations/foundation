@@ -1,0 +1,35 @@
+{
+    "business": {
+        "name": "Cedar Hollow Gutters",
+        "descriptor": "Gutters in Cedar Hollow, AR",
+        "phone": "(501) 555-0142",
+        "email": "office@cedarhollow.example",
+        "city": "Cedar Hollow",
+        "state": "AR",
+        "schemaType": "HomeAndConstructionBusiness",
+        "social": [{ "label": "Facebook", "url": "https://facebook.example/cedarhollowgutters" }]
+    },
+    "seo": {
+        "title": "Cedar Hollow Gutters",
+        "description": "Seamless gutters and guards in Cedar Hollow, AR.",
+        "image": "/images/share.jpg",
+        "themeColor": "#1d3b2a"
+    },
+    "contact": { "cta": "Get a quote" },
+    "area": { "places": [{ "name": "Cedar Hollow" }, { "name": "Pine Ford" }] },
+    "services": {
+        "items": [{ "title": "Seamless gutters" }, { "title": "Gutter guards" }],
+        "other": "Something else"
+    },
+    "servicePages": [
+        {
+            "slug": "seamless-gutters",
+            "service": "Seamless gutters",
+            "title": "Seamless gutters in Cedar Hollow",
+            "description": "Gutters cut to length on site.",
+            "faqs": [{ "question": "How long does it take?", "answer": "Most homes take a day." }]
+        }
+    ],
+    "redirects": { "/Old-Gutters.html": "/seamless-gutters" },
+    "reviews": { "google": { "rating": 4.8, "count": 37, "url": "https://maps.example/cedar", "asOf": "2026-11-01" } }
+}

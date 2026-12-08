@@ -2,6 +2,7 @@
 
 namespace Overlook\Foundation\Tests;
 
+use Inertia\ServiceProvider as InertiaServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
 use Overlook\Foundation\FoundationServiceProvider;
 
@@ -12,7 +13,7 @@ abstract class TestCase extends Orchestra
      */
     protected function getPackageProviders($app): array
     {
-        return [FoundationServiceProvider::class];
+        return [FoundationServiceProvider::class, InertiaServiceProvider::class];
     }
 
     /**
