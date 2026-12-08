@@ -9,7 +9,10 @@ beforeEach(function () {
     Route::middleware('web')->get('/', fn () => response('<html><body>Home</body></html>', 200, ['Content-Type' => 'text/html']));
 });
 
-it('serves a first visit to a live page without cookies, cacheable at the edge', function () {
+it('serves a first visit to a live page without cookies, cacheable at the edge once that is turned on', function () {
+    expect($this->get('/')->headers->get('Cache-Control'))->not->toContain('public');
+
+    config(['foundation.site.edge_cache_seconds' => 300]);
     $response = $this->get('/');
 
     expect($response->headers->getCookies())->toBeEmpty()

@@ -125,8 +125,12 @@ return [
          */
         'public_forms' => ['contact'],
 
-        /** How long the edge may hold a public page. Zero turns edge caching off. */
-        'edge_cache_seconds' => (int) env('FOUNDATION_EDGE_CACHE_SECONDS', 300),
+        /**
+         * How long the edge may hold a public page; zero, the default, holds
+         * none. Off until it is known whether a deploy clears the edge: held
+         * HTML names the previous build's asset files, which a deploy removes.
+         */
+        'edge_cache_seconds' => (int) env('FOUNDATION_EDGE_CACHE_SECONDS', 0),
     ],
 
 ];

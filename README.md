@@ -42,9 +42,10 @@ What the package does by itself once the file is there:
 - **Shared Inertia props** `name`, `googleRating`, `projectPosts` and `seo`.
   A site's own `HandleInertiaRequests` is merged over them.
 - **Mail** goes out under the business's name when `MAIL_FROM_NAME` is empty.
-- **Edge caching.** On a live site, a first visit (no cookie) is answered
-  without `Set-Cookie` and with `s-maxage`, so Laravel Cloud's edge can hold the
-  page. The forms in `foundation.site.public_forms` (default `contact`) are
+- **Cookie-free first visits.** On a live site, a first visit (no cookie) is
+  answered without `Set-Cookie`. With `FOUNDATION_EDGE_CACHE_SECONDS` above zero
+  it also gets `s-maxage`, so Laravel Cloud's edge can hold the page; that stays
+  off until it is known whether a deploy clears the edge. The forms in `foundation.site.public_forms` (default `contact`) are
   exempt from CSRF, because that visitor has no session to hold a token.
 - **Version.** Every call to the platform carries `X-Overlook-Foundation`, so
   the studio can see which sites a rollout has not reached.
