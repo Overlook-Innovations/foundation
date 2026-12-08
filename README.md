@@ -173,3 +173,12 @@ code is a 2.0.
 
 Nothing to do. The package is public and carries no credentials, so a client
 who takes over a repository keeps installing it like any other dependency.
+
+## Rolling a release out
+
+`bin/foundation-rollout` moves every client site already on 1.x to the newest
+release its constraint allows. It runs as a dry run unless given `--push`, takes
+`--repos a,b` for a canary wave, and stops at the first site whose tests or SSR
+build fail. A push to a client repository's `main` is a release, because its
+staging and live environments both deploy from it. A site still on 0.x is
+skipped: moving it to 1.x deletes its own copies of what this package provides.

@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+#
+# Moves every client site already on overlook/foundation 1.x to the newest
+# release its constraint allows, one repository at a time.
+#
+#   bin/foundation-rollout                      # dry run: update, test and build each, push nothing
+#   bin/foundation-rollout --repos a,b          # only these repositories (the canary wave)
+#   bin/foundation-rollout --push               # push each that passes (a release)
+#
+# A push to a client repository's main is a release: its staging and its live
+# environment both deploy from main. So nothing is pushed without --push, a
+# repository whose tests or SSR build fail is left untouched, and the run stops
+# at the first failure rather than carrying a bad release further.
+#
+# A site still on 0.x is skipped: moving it to 1.x deletes its own copies of
+# what the package now provides, which is a change to its code, not a bump.
+
+set -euo pipefail
+
+owner="Overlook-Innovations"
+push=0
+only=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --push) push=1 ;;
+        --repos) only="$2"; shift ;;
+        -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+        *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/foundation-rollout.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+if [ -n "$only" ]; then
+    repos="$(echo "$only" | tr ',' '\n')"
+else
+    repos="$(gh repo list "$owner" --limit 300 --no-archived --json name --jq '.[].name')"
+fi
+
+constraint_of() {
+    gh api "repos/$owner/$1/contents/composer.json" --jq .content 2>/dev/null \
+        | base64 --decode 2>/dev/null \
+        | php -r '$j = json_decode(stream_get_contents(STDIN), true); echo $j["require"]["overlook/foundation"] ?? "";'
+}
+
+locked_version() {
+    php -r '$l = json_decode(file_get_contents("composer.lock"), true); foreach ($l["packages"] as $p) { if ($p["name"] === "overlook/foundation") { echo $p["version"]; } }'
+}
+
+updated=0
+for repo in $repos; do
+    constraint="$(constraint_of "$repo")"
+
+    case "$constraint" in
+        "") continue ;;
+        ^1*|~1*|1.*) ;;
+        *) echo "skip  $repo  (on $constraint; moving it to 1.x is a code change, not a bump)"; continue ;;
+    esac
+
+    if ! gh api "repos/$owner/$repo/contents/content/site.json" --jq .name >/dev/null 2>&1; then
+        echo "skip  $repo  (no content/site.json: not a client marketing site)"
+        continue
+    fi
+
+    dir="$work/$repo"
+    git clone --quiet --depth 1 "git@github.com:$owner/$repo.git" "$dir"
+    cd "$dir"
+
+    before="$(locked_version)"
+    composer update overlook/foundation --with-dependencies --no-interaction --quiet
+    after="$(locked_version)"
+
+    if [ "$before" = "$after" ]; then
+        echo "ok    $repo  already on $after"
+        cd "$work"
+        continue
+    fi
+
+    echo "test  $repo  $before -> $after"
+    cp -n .env.example .env 2>/dev/null || true
+    php artisan key:generate --quiet --force >/dev/null 2>&1 || true
+
+    if ! php artisan test --compact >"$work/$repo.test.log" 2>&1; then
+        echo "FAIL  $repo  tests failed; nothing pushed. Log: $work/$repo.test.log" >&2
+        trap - EXIT
+        exit 1
+    fi
+
+    if ! { npm ci --silent && npm run --silent build:ssr; } >"$work/$repo.build.log" 2>&1; then
+        echo "FAIL  $repo  the SSR build failed; nothing pushed. Log: $work/$repo.build.log" >&2
+        trap - EXIT
+        exit 1
+    fi
+
+    git add composer.lock
+    git commit --quiet -m "Update overlook/foundation to $after"
+
+    if [ "$push" = "1" ]; then
+        git push --quiet origin HEAD:main
+        echo "push  $repo  $after (a release: staging and live deploy from main)"
+        updated=$((updated + 1))
+    else
+        echo "ready $repo  $after (dry run; --push to release)"
+    fi
+
+    cd "$work"
+done
+
+if [ "$push" = "1" ] && [ "$updated" -gt 0 ]; then
+    echo
+    echo "Pushed $updated. Each site reports its release to the platform on its next call;"
+    echo "the Site tab and managed-sites show which are still behind."
+fi
