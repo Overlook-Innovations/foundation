@@ -1,11 +1,17 @@
 # overlook/foundation
 
-The conventions Overlook Innovations applies to every application it builds.
+The conventions Overlook Innovations applies to every application it builds,
+and everything a client's marketing site does that is not its design.
 
-Installed by the scaffolder into each new project, and kept current on projects
-already built by Renovate. Public on purpose: a client handed one of these
-repositories must be able to run `composer install` without a credential from
-the studio.
+Every client site is its own repository and its own Laravel Cloud application,
+designed for that business. What is the same on all of them (where an estimate
+request goes, the Google rating, posts about finished jobs, the page head,
+the sitemap, robots.txt, llms.txt, edge caching) lives here, so a fix is a
+version bump on every site rather than the same edit made forty times.
+
+Public on purpose: a client handed one of these repositories must be able to
+run `composer install` without a credential from the studio, and a site's build
+on Laravel Cloud needs no token to fetch it.
 
 ## What belongs here, and what does not
 
@@ -14,7 +20,7 @@ replaced went stale.
 
 | Tier | Contents | Mechanism |
 |------|----------|-----------|
-| A | Runtime behaviour — object storage disks, queue and session defaults, the review widget | `FoundationServiceProvider`. Configuration set at boot, never a published file. |
+| A | Runtime behaviour — object storage disks, the review widget, the analytics beacon, a marketing site's features | `FoundationServiceProvider`. Configuration set at boot, never a published file. |
 | B | Repo furniture with no upstream — `renovate.json`, editor config, CI | Published stubs. Safe to copy wholesale, because nothing in Laravel owns them. |
 | C | Edits to framework-owned files — `.env` additions | `overlook:install`, idempotently. Every entry is a debt; move it to Tier A when you can. |
 
@@ -22,6 +28,79 @@ replaced went stale.
 freezes that file at whatever the framework shipped the day it was copied — the
 same drift the template had, on a smaller surface and harder to notice, because
 the repository still looks freshly generated.
+
+## A client marketing site
+
+Switched on by the application having a content file, `content/site.json`
+(or wherever `FOUNDATION_SITE_CONTENT` points). A product or a custom build
+without one gets none of what follows, and behaves exactly as it did on 0.5.
+
+What the package does by itself once the file is there:
+
+- **Routes** `sitemap.xml`, `robots.txt` and `llms.txt` (named `sitemap`,
+  `robots`, `llms`), closed until launch and on any host but `APP_URL`'s.
+- **Shared Inertia props** `name`, `googleRating`, `projectPosts` and `seo`.
+  A site's own `HandleInertiaRequests` is merged over them.
+- **Mail** goes out under the business's name when `MAIL_FROM_NAME` is empty.
+- **Edge caching.** On a live site, a first visit (no cookie) is answered
+  without `Set-Cookie` and with `s-maxage`, so Laravel Cloud's edge can hold the
+  page. The forms in `foundation.site.public_forms` (default `contact`) are
+  exempt from CSRF, because that visitor has no session to hold a token.
+- **Version.** Every call to the platform carries `X-Overlook-Foundation`, so
+  the studio can see which sites a rollout has not reached.
+
+What a site wires in, which is all its design decides:
+
+```blade
+{{-- resources/views/app.blade.php --}}
+<head>
+    @vite(...)
+    <x-inertia::head />
+    <x-foundation::seo :page-nodes="$pageNodes ?? []" />
+</head>
+<body>
+    <x-foundation::preview-bar>{{-- the design's own switches, if any --}}</x-foundation::preview-bar>
+    <x-inertia::app />
+    <x-foundation::text-widget />
+</body>
+```
+
+```php
+// The estimate form: the package delivers it, the site says thanks its own way.
+public function store(EstimateFormRequest $request, DeliverEstimate $deliver): RedirectResponse
+{
+    $deliver->handle($request);
+
+    Inertia::flash('toast', ['type' => 'success', 'message' => 'Thanks — we got it.']);
+
+    return to_route('contact');
+}
+```
+
+| Class | For |
+|-------|-----|
+| `Site\SiteContent` | The content file: `get()`, `serviceOptions()`, `servicePage()`, `redirectFor()`, `mapEmbedUrl()`, `themeColor()` |
+| `Site\Leads\EstimateFormRequest`, `Site\Leads\DeliverEstimate` | The estimate form's fields, and getting it to the business exactly once: the platform forwards it, or the site mails `ESTIMATE_RECIPIENT` |
+| `Site\GoogleRating` | The rating the platform last read, or the one typed into the content file |
+| `Site\ProjectPosts` | Posts about finished jobs, from the platform, with no deploy |
+| `Site\Seo\SitePages` | The one list of public pages. `add()` names a page a design adds, `use()` sets a record's meta, `forService()` / `forPost()` / `forProjects()` |
+| `Site\Seo\StructuredData` | The JSON-LD graph, plus `faq()` and `post()` nodes a page hands to the seo component |
+
+The TypeScript side is `resources/js/index.ts`: the shared props' types,
+`useProjectPosts()`, `useGoogleRating()` and `estimateForm` (field names,
+honeypot, the beacon's attribute). A site aliases it in `vite.config.ts`:
+
+```ts
+resolve: { alias: { '@foundation': path.resolve(__dirname, 'vendor/overlook/foundation/resources/js') } }
+```
+
+It is compiled by the site's own build; the package ships no bundle.
+
+Every variable comes from the studio's provisioner (`ConfigureEnvironment`):
+`OVERLOOK_SITE_KEY`, `OVERLOOK_SITE_URL`, `OVERLOOK_ANALYTICS_KEY`,
+`OVERLOOK_LEADS_SECRET`, `OVERLOOK_LEADS_URL`, `OVERLOOK_PREVIEW`,
+`OVERLOOK_TEXT_WIDGET_URL`, `GOOGLE_MAPS_EMBED_KEY`, `SITE_INDEXABLE`. Rename
+one on either side without the other and that feature quietly stops.
 
 ## The storage contract
 
@@ -82,6 +161,12 @@ runs nightly against every starter kit the studio offers.
 
 A red build there on a Tuesday morning is the whole point. Without it the first
 report comes from a client watching a provision fail.
+
+## Releasing
+
+Tag a version; sites pick it up when the studio's rollout bumps their lock
+file. A site on `^1.0` takes every 1.x. A change that makes a site edit its own
+code is a 2.0.
 
 ## Handing a project to a client
 
