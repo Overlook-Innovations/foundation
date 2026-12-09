@@ -83,14 +83,15 @@ for repo in $repos; do
     cp -n .env.example .env 2>/dev/null || true
     php artisan key:generate --quiet --force >/dev/null 2>&1 || true
 
-    if ! php artisan test --compact >"$work/$repo.test.log" 2>&1; then
-        echo "FAIL  $repo  tests failed; nothing pushed. Log: $work/$repo.test.log" >&2
+    # The pages' tests read the Vite manifest, so the build comes first.
+    if ! { npm ci --silent && npm run --silent build:ssr; } >"$work/$repo.build.log" 2>&1; then
+        echo "FAIL  $repo  the SSR build failed; nothing pushed. Log: $work/$repo.build.log" >&2
         trap - EXIT
         exit 1
     fi
 
-    if ! { npm ci --silent && npm run --silent build:ssr; } >"$work/$repo.build.log" 2>&1; then
-        echo "FAIL  $repo  the SSR build failed; nothing pushed. Log: $work/$repo.build.log" >&2
+    if ! php artisan test --compact >"$work/$repo.test.log" 2>&1; then
+        echo "FAIL  $repo  tests failed; nothing pushed. Log: $work/$repo.test.log" >&2
         trap - EXIT
         exit 1
     fi
