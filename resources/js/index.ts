@@ -53,11 +53,30 @@ export type ProjectPostCard = Pick<
     'slug' | 'title' | 'service' | 'town' | 'service_page' | 'completed'
 > & { image: PostPhoto | null };
 
+/**
+ * An item on the menu as the business's register sells it. `price_cents` is
+ * null when the price is asked at the counter; `unit` names what a per-unit
+ * price is for ("lb"). No description: that is the site's own.
+ */
+export type LiveMenuItem = {
+    name: string;
+    price_cents: number | null;
+    unit: string | null;
+    available: boolean;
+};
+
+/** A category in the register's own order. `name` is null when the business keeps no categories. */
+export type LiveMenuCategory = { name: string | null; items: LiveMenuItem[] };
+
+export type LiveMenu = { categories: LiveMenuCategory[]; as_of: string };
+
 /** The props every page receives from the package. */
 export type FoundationProps = {
     name: string;
     googleRating: GoogleRating | null;
     projectPosts: ProjectPostCard[];
+    /** Absent from a package older than live menus. */
+    liveMenu?: LiveMenu | null;
     seo: { title: string } | null;
 };
 
@@ -87,6 +106,87 @@ export function useGoogleRating() {
     const page = usePage<Partial<FoundationProps>>();
 
     return computed(() => page.props.googleRating ?? null);
+}
+
+/** A name as the two sides of a menu are matched on: case, accents, spacing and punctuation aside. */
+export function menuKey(name: string): string {
+    return name
+        .toLowerCase()
+        .normalize('NFKD')
+        .replace(/[̀-ͯ]/g, '')
+        .replace(/&/g, ' and ')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+}
+
+/** A live price as a menu prints it: "$11.85", "$8.99 / lb", or null when it is asked at the counter. */
+export function formatMenuPrice(
+    item: Pick<LiveMenuItem, 'price_cents' | 'unit'>,
+): string | null {
+    if (item.price_cents === null) {
+        return null;
+    }
+
+    const amount = `$${(item.price_cents / 100).toFixed(2)}`;
+
+    return item.unit ? `${amount} / ${item.unit}` : amount;
+}
+
+/**
+ * The menu at the register's prices, or null when there is none to show: the
+ * page then draws the menu typed on the site, typed prices and all. A page
+ * that draws its typed items asks `item(name, category)` for the live one of
+ * the same name, to show its price and whether it is sold out, and keeps its
+ * own description. It comes back null when the register does not sell it, or
+ * sells two of that name that differ and the category does not tell them
+ * apart, so a typed price is never swapped for another item's.
+ */
+export function useLiveMenu() {
+    const page = usePage<Partial<FoundationProps>>();
+    const menu = computed(() => page.props.liveMenu ?? null);
+    const byName = computed(() => {
+        const items = new Map<
+            string,
+            { category: string; item: LiveMenuItem }[]
+        >();
+
+        for (const category of menu.value?.categories ?? []) {
+            for (const item of category.items) {
+                const key = menuKey(item.name);
+                items.set(key, [
+                    ...(items.get(key) ?? []),
+                    { category: menuKey(category.name ?? ''), item },
+                ]);
+            }
+        }
+
+        return items;
+    });
+
+    const same = (a: LiveMenuItem, b: LiveMenuItem): boolean =>
+        a.price_cents === b.price_cents &&
+        a.unit === b.unit &&
+        a.available === b.available;
+
+    return {
+        menu,
+        item: (name: string, category?: string): LiveMenuItem | null => {
+            let found = byName.value.get(menuKey(name)) ?? [];
+
+            if (category !== undefined && found.length > 1) {
+                const inCategory = found.filter(
+                    (entry) => entry.category === menuKey(category),
+                );
+                found = inCategory.length ? inCategory : found;
+            }
+
+            const first = found[0]?.item ?? null;
+
+            return first && found.every((entry) => same(entry.item, first))
+                ? first
+                : null;
+        },
+    };
 }
 
 /**

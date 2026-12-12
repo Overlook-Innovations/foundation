@@ -39,7 +39,7 @@ What the package does by itself once the file is there:
 
 - **Routes** `sitemap.xml`, `robots.txt` and `llms.txt` (named `sitemap`,
   `robots`, `llms`), closed until launch and on any host but `APP_URL`'s.
-- **Shared Inertia props** `name`, `googleRating`, `projectPosts` and `seo`.
+- **Shared Inertia props** `name`, `googleRating`, `projectPosts`, `liveMenu` and `seo`.
   A site's own `HandleInertiaRequests` is merged over them.
 - **Mail** goes out under the business's name when `MAIL_FROM_NAME` is empty.
 - **Cookie-free first visits.** On a live site, a first visit (no cookie) is
@@ -84,11 +84,12 @@ public function store(EstimateFormRequest $request, DeliverEstimate $deliver): R
 | `Site\Leads\EstimateFormRequest`, `Site\Leads\DeliverEstimate` | The estimate form's fields, and getting it to the business exactly once: the platform forwards it, or the site mails `ESTIMATE_RECIPIENT` |
 | `Site\GoogleRating` | The rating the platform last read, or the one typed into the content file |
 | `Site\ProjectPosts` | Posts about finished jobs, from the platform, with no deploy |
+| `Site\LiveMenu` | A restaurant's menu at its Clover register's prices, read by the platform hourly; null for every other site |
 | `Site\Seo\SitePages` | The one list of public pages. `add()` names a page a design adds, `use()` sets a record's meta, `forService()` / `forPost()` / `forProjects()` |
 | `Site\Seo\StructuredData` | The JSON-LD graph, plus `faq()` and `post()` nodes a page hands to the seo component |
 
 The TypeScript side is `resources/js/index.ts`: the shared props' types,
-`useProjectPosts()`, `useGoogleRating()` and `estimateForm` (field names,
+`useProjectPosts()`, `useGoogleRating()`, `useLiveMenu()` with `formatMenuPrice()`, and `estimateForm` (field names,
 honeypot, the beacon's attribute). A site aliases it in `vite.config.ts`:
 
 ```ts

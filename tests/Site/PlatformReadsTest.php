@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Overlook\Foundation\Foundation;
 use Overlook\Foundation\Site\GoogleRating;
+use Overlook\Foundation\Site\LiveMenu;
 use Overlook\Foundation\Site\ProjectPosts;
 
 beforeEach(fn () => config(['foundation.site.key' => '9.site', 'foundation.site.url' => 'https://studio.example']));
@@ -73,4 +74,34 @@ it('serves the last good list when the platform fails', function () {
     Cache::forget('project-posts');
 
     expect(app(ProjectPosts::class)->all())->toHaveCount(1);
+});
+
+it('keeps the well-formed part of the live menu, and serves the last good one when the platform fails', function () {
+    Http::fakeSequence('studio.example/menus/v1/current*')
+        ->push(['menu' => ['as_of' => '2026-12-12T15:00:00+00:00', 'categories' => [
+            ['name' => 'Sandwiches', 'items' => [
+                ['name' => 'The Lakeside', 'price_cents' => 1185, 'unit' => null, 'available' => true],
+                ['name' => 'Soup of the day', 'price_cents' => null, 'unit' => null, 'available' => true],
+                ['name' => 'Free money', 'price_cents' => -100, 'unit' => null, 'available' => true],
+                ['name' => '', 'price_cents' => 100],
+            ]],
+            ['name' => 'Empty', 'items' => [['name' => ['not text']]]],
+        ]]])
+        ->pushStatus(500)
+        ->push(['menu' => null]);
+
+    $menu = ['as_of' => '2026-12-12T15:00:00+00:00', 'categories' => [['name' => 'Sandwiches', 'items' => [
+        ['name' => 'The Lakeside', 'price_cents' => 1185, 'unit' => null, 'available' => true],
+        ['name' => 'Soup of the day', 'price_cents' => null, 'unit' => null, 'available' => true],
+    ]]]];
+
+    expect(app(LiveMenu::class)->current())->toEqual($menu);
+
+    Cache::forget('live-menu');
+    expect(app(LiveMenu::class)->current())->toEqual($menu);
+
+    Cache::forget('live-menu');
+    expect(app(LiveMenu::class)->current())->toBeNull();
+
+    Http::assertSent(fn ($request) => $request->header(Foundation::VERSION_HEADER) === [Foundation::version()]);
 });

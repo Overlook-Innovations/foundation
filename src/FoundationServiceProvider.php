@@ -15,6 +15,7 @@ use Overlook\Foundation\Http\Middleware\InjectAnalyticsBeacon;
 use Overlook\Foundation\Http\Middleware\InjectReviewWidget;
 use Overlook\Foundation\Site\GoogleRating;
 use Overlook\Foundation\Site\Http\Middleware\PublicPageCookies;
+use Overlook\Foundation\Site\LiveMenu;
 use Overlook\Foundation\Site\ProjectPosts;
 use Overlook\Foundation\Site\Seo\SitePages;
 use Overlook\Foundation\Site\SiteContent;
@@ -154,6 +155,8 @@ class FoundationServiceProvider extends ServiceProvider
             'googleRating' => fn (): ?array => $this->app->make(GoogleRating::class)->current(),
             /** Posts about finished jobs, newest first, for the lists that link to them. Empty until the platform has published one. */
             'projectPosts' => fn (): array => $this->app->make(ProjectPosts::class)->cards(),
+            /** The menu at the register's prices, for a business that keeps it in Clover. Null for every other site. */
+            'liveMenu' => fn (): ?array => $this->app->make(LiveMenu::class)->current(),
             /** Read after the controller has run, so a page that set its own meta gets its own title. */
             'seo' => function (): ?array {
                 $meta = $this->app->make(SitePages::class)->current($this->app->make(Request::class));
