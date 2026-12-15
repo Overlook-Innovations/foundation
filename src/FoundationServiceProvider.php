@@ -159,6 +159,8 @@ class FoundationServiceProvider extends ServiceProvider
             'projectPosts' => fn (): array => $this->app->make(ProjectPosts::class)->cards(),
             /** The settings the studio keeps for this site on the platform, laid out like the content file, for useSiteSetting. */
             'siteSettings' => fn (): object => (object) $this->app->make(SiteSettings::class)->current(),
+            /** The towns with a page of their own, for a list of the service area that links to them. Empty unless the design draws them. */
+            'townPages' => fn (): array => array_map(fn (array $town): array => ['slug' => $town['slug'], 'name' => $town['name']], $this->app->make(SiteContent::class)->townPages()),
             /** Where the map is centred, for a directions link that agrees with it. */
             'mapPlace' => fn (): ?string => $this->app->make(SiteContent::class)->mapPlace(),
             /** The menu at the register's prices, for a business that keeps it in Clover. Null for every other site. */

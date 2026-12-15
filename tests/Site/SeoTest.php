@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
@@ -66,4 +67,36 @@ it('lists the pages a design adds in the sitemap and llms.txt', function () {
         ->toContain('- [About us](https://cedarhollow.example/about): Who runs Cedar Hollow Gutters.')
         ->and($this->get('https://cedarhollow.example/robots.txt')->getContent())
         ->toBe("User-agent: *\nDisallow:\nSitemap: https://cedarhollow.example/sitemap.xml\n");
+});
+
+it('gives each other town in the service area a page that joins search once a job there is published', function () {
+    goLive();
+    Route::middleware('web')->get('areas/{slug}', function (string $slug, SitePages $pages) {
+        $pages->use($pages->forTown($slug));
+
+        return view('site-page');
+    });
+
+    expect(app(SiteContent::class)->townPages())->toBe([['slug' => 'pine-ford-ar', 'name' => 'Pine Ford', 'place' => 'Pine Ford, AR', 'note' => 'Next county over']]);
+
+    /** A town page with no job on it differs from the next only by its name. */
+    expect($this->get('https://cedarhollow.example/areas/pine-ford-ar')->getContent())
+        ->toContain('<title>Cedar Hollow Gutters in Pine Ford, AR - Cedar Hollow Gutters</title>')
+        ->toContain('<meta name="robots" content="noindex, nofollow">');
+    expect($this->get('https://cedarhollow.example/sitemap.xml')->getContent())->not->toContain('/areas/');
+
+    config(['foundation.site.key' => '9.site', 'foundation.site.url' => 'https://studio.example']);
+    Http::swap(new Factory);
+    Http::fake(['studio.example/posts/v1/list*' => Http::response(['posts' => [[
+        'slug' => 'guards-on-oak', 'title' => 'Gutter guards on Oak Street', 'description' => 'Guards on a two-storey house.',
+        'service' => 'Gutter guards', 'town' => ' pine ford, AR', 'published_at' => '2026-11-20T15:00:00-06:00',
+        'body' => ['Leaves had filled the gutters twice a year.'], 'images' => [],
+    ]]])]);
+
+    expect($this->get('https://cedarhollow.example/areas/pine-ford-ar')->getContent())
+        ->not->toContain('noindex')
+        ->toContain('<link rel="canonical" href="https://cedarhollow.example/areas/pine-ford-ar">');
+    expect($this->get('https://cedarhollow.example/sitemap.xml')->getContent())->toContain('<loc>https://cedarhollow.example/areas/pine-ford-ar</loc>');
+    expect($this->get('https://cedarhollow.example/llms.txt')->getContent())
+        ->toContain('- [Cedar Hollow Gutters in Pine Ford, AR](https://cedarhollow.example/areas/pine-ford-ar): Cedar Hollow Gutters, based in Cedar Hollow, works in Pine Ford, AR. Seamless gutters, Gutter guards, Something else. See jobs finished there and ask for an estimate.');
 });

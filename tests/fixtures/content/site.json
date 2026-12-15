@@ -16,7 +16,7 @@
         "themeColor": "#1d3b2a"
     },
     "contact": { "cta": "Get a quote" },
-    "area": { "places": [{ "name": "Cedar Hollow" }, { "name": "Pine Ford" }] },
+    "area": { "townPages": true, "places": [{ "name": "Cedar Hollow" }, { "name": "Pine Ford", "note": "Next county over" }] },
     "services": {
         "items": [{ "title": "Seamless gutters" }, { "title": "Gutter guards" }],
         "other": "Something else"

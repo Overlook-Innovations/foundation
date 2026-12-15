@@ -93,6 +93,18 @@ class ProjectPosts
     }
 
     /**
+     * The cards for the jobs finished in one town, newest first.
+     *
+     * @return list<Card>
+     */
+    public function cardsInTown(string $town): array
+    {
+        $wanted = SiteContent::townKey($town);
+
+        return array_values(array_filter($this->cards(), fn (array $card): bool => SiteContent::townKey($card['town']) === $wanted));
+    }
+
+    /**
      * The platform's answer, or null when it gave none worth keeping. An empty
      * list is an answer: the business has no posts.
      *

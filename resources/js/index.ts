@@ -70,6 +70,9 @@ export type LiveMenuCategory = { name: string | null; items: LiveMenuItem[] };
 
 export type LiveMenu = { categories: LiveMenuCategory[]; as_of: string };
 
+/** A town in the service area with a page of its own. */
+export type TownPageLink = { slug: string; name: string };
+
 /** The props every page receives from the package. */
 export type FoundationProps = {
     name: string;
@@ -81,6 +84,8 @@ export type FoundationProps = {
     siteSettings?: Record<string, unknown>;
     /** Where the map is centred, for directions that agree with it. Absent from a package older than site settings. */
     mapPlace?: string | null;
+    /** The towns with a page of their own, at /areas/{slug}. Absent from a package older than town pages. */
+    townPages?: TownPageLink[];
     seo: { title: string } | null;
 };
 
@@ -113,6 +118,20 @@ export function useMapPlace(fallback: string) {
     const page = usePage<Partial<FoundationProps>>();
 
     return computed(() => page.props.mapPlace ?? fallback);
+}
+
+/**
+ * The page for a town in the service area, by the town's name as the content
+ * file writes it, or null for one without a page (the business's own town).
+ */
+export function useTownPages() {
+    const page = usePage<Partial<FoundationProps>>();
+
+    return (name: string) => {
+        const town = (page.props.townPages ?? []).find((town) => town.name === name);
+
+        return town ? `/areas/${town.slug}` : null;
+    };
 }
 
 /**

@@ -11,8 +11,8 @@ use Overlook\Foundation\Site\SiteContent;
  * The one list of public pages. The page head, the shared title, the sitemap
  * and the tests all read it, so a page's title is written once.
  *
- * Home, contact, privacy, the content file's service pages and the platform's
- * posts are known here. A page a design adds (an about page, a gallery) is
+ * Home, contact, privacy, the content file's service pages and towns, and the
+ * platform's posts are known here. A page a design adds (an about page, a gallery) is
  * named once with {@see self::add()} from the site's service provider, and is
  * then in the sitemap, llms.txt and its own page head like the rest.
  *
@@ -53,6 +53,10 @@ class SitePages
             '/',
             ...array_map(fn (string $slug): string => '/'.$slug, $this->site->servicePageSlugs()),
             ...array_values(array_map(
+                fn (array $town): string => '/areas/'.$town['slug'],
+                array_filter($this->site->townPages(), fn (array $town): bool => $this->forTown($town['slug'])?->indexable === true),
+            )),
+            ...array_values(array_map(
                 fn (array $page): string => $page['path'],
                 array_filter($this->added, fn (array $page, string $name): bool => $this->for($name)?->indexable === true, ARRAY_FILTER_USE_BOTH),
             )),
@@ -71,6 +75,38 @@ class SitePages
             title: (string) ($page['title'] ?? ''),
             description: (string) ($page['description'] ?? ''),
             trail: [['name' => (string) ($page['service'] ?? $page['title'] ?? $slug), 'path' => '/'.$slug]],
+        );
+    }
+
+    /**
+     * The meta a town's page hands over. It may be indexed only once a job
+     * finished there is published: before that the page differs from every
+     * other town's by its name alone, which search engines read as a doorway
+     * and hold against the whole site.
+     */
+    public function forTown(string $slug): ?PageMeta
+    {
+        $town = $this->site->townPage($slug);
+
+        if ($town === null) {
+            return null;
+        }
+
+        $business = (string) $this->site->get('business.name');
+        $jobs = $this->posts->cardsInTown($town['name']);
+        $services = array_slice($this->site->serviceOptions(), 0, 3);
+        $template = $this->site->get('area.townTitle');
+        $home = $this->site->get('business.city');
+
+        return new PageMeta(
+            title: is_string($template) && $template !== '' ? str_replace('{town}', $town['place'], $template) : "{$business} in {$town['place']}",
+            description: implode(' ', array_filter([
+                is_string($home) && $home !== '' ? "{$business}, based in {$home}, works in {$town['place']}." : "{$business} works in {$town['place']}.",
+                $services === [] ? null : implode(', ', $services).'.',
+                $jobs === [] ? null : 'See jobs finished there and ask for an estimate.',
+            ])),
+            trail: [['name' => $town['place'], 'path' => '/areas/'.$slug]],
+            indexable: $jobs !== [],
         );
     }
 
@@ -156,6 +192,10 @@ class SitePages
 
         if ($path === '/projects') {
             return $this->posts->all() === [] ? null : $this->forProjects();
+        }
+
+        if (str_starts_with($path, '/areas/')) {
+            return $this->forTown(substr($path, strlen('/areas/')));
         }
 
         if (str_starts_with($path, '/projects/')) {

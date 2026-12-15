@@ -39,12 +39,17 @@ What the package does by itself once the file is there:
 
 - **Routes** `sitemap.xml`, `robots.txt` and `llms.txt` (named `sitemap`,
   `robots`, `llms`), closed until launch and on any host but `APP_URL`'s.
-- **Shared Inertia props** `name`, `googleRating`, `projectPosts`, `liveMenu`, `siteSettings`, `mapPlace` and `seo`.
+- **Shared Inertia props** `name`, `googleRating`, `projectPosts`, `liveMenu`, `siteSettings`, `mapPlace`, `townPages` and `seo`.
 - **Site settings.** The studio keeps values for a site on the platform (Site page → Site settings), laid out like
   `content/site.json`. `SiteSettings` reads them with the site key (five minutes, last good for a day) and `SiteContent`
   lays them over the file, so the map, titles and search details change without a deploy. The design imports its file at
   build time, so a value it draws itself reads `useSiteSetting('area.title', site.area.title)`. Never secrets.
   A site's own `HandleInertiaRequests` is merged over them.
+- **Town pages.** With `area.townPages: true`, every town in `area.places` but the business's own gets a page at
+  `/areas/{town}-{state}` (the site routes it and draws it; `SiteContent::townPages()`, `SitePages::forTown()`,
+  `ProjectPosts::cardsInTown()`). A town page is noindex and out of the sitemap until a job finished in that town is
+  published, because before that it differs from the next town's page by its name alone, which search engines treat as
+  a doorway. `area.townTitle` words its title, with `{town}` for "Southside, AR".
 - **Mail** goes out under the business's name when `MAIL_FROM_NAME` is empty.
 - **Cookie-free first visits.** On a live site, a first visit (no cookie) is
   answered without `Set-Cookie`. With `FOUNDATION_EDGE_CACHE_SECONDS` above zero
@@ -84,16 +89,16 @@ public function store(EstimateFormRequest $request, DeliverEstimate $deliver): R
 
 | Class | For |
 |-------|-----|
-| `Site\SiteContent` | The content file, with the platform's settings over it: `get()`, `serviceOptions()`, `servicePage()`, `redirectFor()`, `mapEmbedUrl()`, `mapPlace()`, `themeColor()` |
+| `Site\SiteContent` | The content file, with the platform's settings over it: `get()`, `serviceOptions()`, `servicePage()`, `townPages()`, `redirectFor()`, `mapEmbedUrl(place, zoom)`, `mapPlace()`, `themeColor()` |
 | `Site\Leads\EstimateFormRequest`, `Site\Leads\DeliverEstimate` | The estimate form's fields, and getting it to the business exactly once: the platform forwards it, or the site mails `ESTIMATE_RECIPIENT` |
 | `Site\GoogleRating` | The rating the platform last read, or the one typed into the content file |
 | `Site\ProjectPosts` | Posts about finished jobs, from the platform, with no deploy |
 | `Site\LiveMenu` | A restaurant's menu at its Clover register's prices, read by the platform hourly; null for every other site |
-| `Site\Seo\SitePages` | The one list of public pages. `add()` names a page a design adds, `use()` sets a record's meta, `forService()` / `forPost()` / `forProjects()` |
+| `Site\Seo\SitePages` | The one list of public pages. `add()` names a page a design adds, `use()` sets a record's meta, `forService()` / `forTown()` / `forPost()` / `forProjects()` |
 | `Site\Seo\StructuredData` | The JSON-LD graph, plus `faq()` and `post()` nodes a page hands to the seo component |
 
 The TypeScript side is `resources/js/index.ts`: the shared props' types,
-`useProjectPosts()`, `useGoogleRating()`, `useLiveMenu()` with `formatMenuPrice()`, `useSiteSetting()`, `useMapPlace()`, and `estimateForm` (field names,
+`useProjectPosts()`, `useGoogleRating()`, `useLiveMenu()` with `formatMenuPrice()`, `useSiteSetting()`, `useMapPlace()`, `useTownPages()`, and `estimateForm` (field names,
 honeypot, the beacon's attribute). A site aliases it in `vite.config.ts`:
 
 ```ts

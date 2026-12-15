@@ -2,6 +2,7 @@
 
 namespace Overlook\Foundation\Site;
 
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -80,7 +81,7 @@ class SiteContent
      * file names another place in `area.mapQuery` or turns the map off. The
      * zoom is `area.mapZoom`, 1 (the world) to 21 (a building), 10 by default.
      */
-    public function mapEmbedUrl(): ?string
+    public function mapEmbedUrl(?string $place = null, ?int $zoom = null): ?string
     {
         if ($this->get('area.map') === false) {
             return null;
@@ -88,13 +89,14 @@ class SiteContent
 
         $pasted = $this->get('area.mapEmbed');
 
-        if (is_string($pasted) && $pasted !== '') {
+        /** A pasted map shows the business, so it stands in only for the business's own map, never another town's. */
+        if ($place === null && is_string($pasted) && $pasted !== '') {
             return $pasted;
         }
 
         $key = config('foundation.site.maps_key');
-        $place = $this->mapPlace();
-        $zoom = $this->get('area.mapZoom');
+        $place ??= $this->mapPlace();
+        $zoom ??= is_numeric($this->get('area.mapZoom')) ? (int) $this->get('area.mapZoom') : 10;
 
         if (! is_string($key) || $key === '' || $place === null) {
             return null;
@@ -103,7 +105,7 @@ class SiteContent
         return 'https://www.google.com/maps/embed/v1/place?'.http_build_query([
             'key' => $key,
             'q' => $place,
-            'zoom' => is_numeric($zoom) ? max(1, min(21, (int) $zoom)) : 10,
+            'zoom' => max(1, min(21, $zoom)),
         ]);
     }
 
@@ -141,6 +143,66 @@ class SiteContent
             fn (mixed $page): ?string => is_array($page) && is_string($page['slug'] ?? null) ? $page['slug'] : null,
             (array) $this->get('servicePages', []),
         )));
+    }
+
+    /**
+     * A page for each town in the service area other than the business's own,
+     * for a design that draws them (`area.townPages: true`). The address names
+     * the state too, as a search for the town does.
+     *
+     * @return list<array{slug: string, name: string, place: string, note: string|null}>
+     */
+    public function townPages(): array
+    {
+        if ($this->get('area.townPages') !== true) {
+            return [];
+        }
+
+        $home = self::townKey((string) $this->get('business.city', ''));
+        $state = (string) $this->get('business.state', '');
+        $pages = [];
+
+        foreach ((array) $this->get('area.places', []) as $place) {
+            $name = is_array($place) ? ($place['name'] ?? null) : null;
+
+            if (! is_string($name) || trim($name) === '' || self::townKey($name) === $home) {
+                continue;
+            }
+
+            $name = trim($name);
+            $slug = Str::slug(trim("{$name} {$state}"));
+            $pages[$slug] ??= [
+                'slug' => $slug,
+                'name' => $name,
+                'place' => trim("{$name}, {$state}", ', '),
+                'note' => is_string($place['note'] ?? null) && $place['note'] !== '' ? $place['note'] : null,
+            ];
+        }
+
+        return array_values($pages);
+    }
+
+    /**
+     * @return array{slug: string, name: string, place: string, note: string|null}|null
+     */
+    public function townPage(string $slug): ?array
+    {
+        foreach ($this->townPages() as $page) {
+            if ($page['slug'] === $slug) {
+                return $page;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A town as two people would both mean it: "Southside", "southside, AR"
+     * and " Southside " are one place. A job's town is typed by hand.
+     */
+    public static function townKey(string $town): string
+    {
+        return Str::lower(Str::squish(Str::before($town, ',')));
     }
 
     /**
