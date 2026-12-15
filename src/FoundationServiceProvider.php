@@ -19,6 +19,7 @@ use Overlook\Foundation\Site\LiveMenu;
 use Overlook\Foundation\Site\ProjectPosts;
 use Overlook\Foundation\Site\Seo\SitePages;
 use Overlook\Foundation\Site\SiteContent;
+use Overlook\Foundation\Site\SiteSettings;
 use RuntimeException;
 
 /**
@@ -50,6 +51,7 @@ class FoundationServiceProvider extends ServiceProvider
         $this->registerObjectStorage();
 
         $this->app->singletonIf(SiteContent::class);
+        $this->app->singletonIf(SiteSettings::class);
         $this->app->singletonIf(SitePages::class);
     }
 
@@ -155,6 +157,10 @@ class FoundationServiceProvider extends ServiceProvider
             'googleRating' => fn (): ?array => $this->app->make(GoogleRating::class)->current(),
             /** Posts about finished jobs, newest first, for the lists that link to them. Empty until the platform has published one. */
             'projectPosts' => fn (): array => $this->app->make(ProjectPosts::class)->cards(),
+            /** The settings the studio keeps for this site on the platform, laid out like the content file, for useSiteSetting. */
+            'siteSettings' => fn (): object => (object) $this->app->make(SiteSettings::class)->current(),
+            /** Where the map is centred, for a directions link that agrees with it. */
+            'mapPlace' => fn (): ?string => $this->app->make(SiteContent::class)->mapPlace(),
             /** The menu at the register's prices, for a business that keeps it in Clover. Null for every other site. */
             'liveMenu' => fn (): ?array => $this->app->make(LiveMenu::class)->current(),
             /** Read after the controller has run, so a page that set its own meta gets its own title. */

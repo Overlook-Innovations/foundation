@@ -5,7 +5,8 @@ namespace Overlook\Foundation\Site;
 use RuntimeException;
 
 /**
- * The site's facts, read from content/site.json.
+ * The site's facts, read from content/site.json, with the settings the studio
+ * keeps for it on the platform laid over the file (SiteSettings).
  *
  * The same file the site's pages import, so the structured data a crawler
  * reads, the link-preview tags and the services the estimate form accepts can
@@ -52,7 +53,10 @@ class SiteContent
             throw new RuntimeException("The site's content file is missing or is not valid JSON ({$path}).");
         }
 
-        return $this->content = $decoded;
+        /** Only the site's own file takes the platform's settings; a file named outright is read as it is. */
+        $settings = $this->path === null ? app(SiteSettings::class)->current() : [];
+
+        return $this->content = $settings === [] ? $decoded : array_replace_recursive($decoded, $settings);
     }
 
     public function get(string $key, mixed $default = null): mixed
@@ -73,7 +77,8 @@ class SiteContent
      * Google's "Embed a map" still works without a key. Otherwise the studio's
      * key draws the business's town — not its street address, which a trade
      * working from home should not have pinned for them — unless the content
-     * file names another place in `area.mapQuery` or turns the map off.
+     * file names another place in `area.mapQuery` or turns the map off. The
+     * zoom is `area.mapZoom`, 1 (the world) to 21 (a building), 10 by default.
      */
     public function mapEmbedUrl(): ?string
     {
@@ -88,13 +93,26 @@ class SiteContent
         }
 
         $key = config('foundation.site.maps_key');
-        $place = $this->get('area.mapQuery') ?: $this->place();
+        $place = $this->mapPlace();
+        $zoom = $this->get('area.mapZoom');
 
-        if (! is_string($key) || $key === '' || ! is_string($place) || $place === '') {
+        if (! is_string($key) || $key === '' || $place === null) {
             return null;
         }
 
-        return 'https://www.google.com/maps/embed/v1/place?'.http_build_query(['key' => $key, 'q' => $place, 'zoom' => 10]);
+        return 'https://www.google.com/maps/embed/v1/place?'.http_build_query([
+            'key' => $key,
+            'q' => $place,
+            'zoom' => is_numeric($zoom) ? max(1, min(21, (int) $zoom)) : 10,
+        ]);
+    }
+
+    /** Where the map is centred and directions lead: `area.mapQuery`, else the business's town. */
+    public function mapPlace(): ?string
+    {
+        $place = $this->get('area.mapQuery') ?: $this->place();
+
+        return is_string($place) && $place !== '' ? $place : null;
     }
 
     /**

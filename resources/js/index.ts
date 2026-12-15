@@ -77,8 +77,43 @@ export type FoundationProps = {
     projectPosts: ProjectPostCard[];
     /** Absent from a package older than live menus. */
     liveMenu?: LiveMenu | null;
+    /** Absent from a package older than site settings. */
+    siteSettings?: Record<string, unknown>;
+    /** Where the map is centred, for directions that agree with it. Absent from a package older than site settings. */
+    mapPlace?: string | null;
     seo: { title: string } | null;
 };
+
+/**
+ * A value the studio set for this site on the platform, read by its content
+ * path (`area.title`), else the one the page imported from content/site.json.
+ * The design imports its file at build time, so this is how a setting reaches
+ * what the page itself draws; anything the server works out already has it.
+ */
+export function useSiteSetting<T>(path: string, fallback: T) {
+    const page = usePage<Partial<FoundationProps>>();
+
+    return computed<T>(() => {
+        let value: unknown = page.props.siteSettings;
+
+        for (const part of path.split('.')) {
+            if (value === null || typeof value !== 'object') {
+                return fallback;
+            }
+
+            value = (value as Record<string, unknown>)[part];
+        }
+
+        return value === undefined || value === null ? fallback : (value as T);
+    });
+}
+
+/** Where the map is centred and directions should lead, else the given fallback. */
+export function useMapPlace(fallback: string) {
+    const page = usePage<Partial<FoundationProps>>();
+
+    return computed(() => page.props.mapPlace ?? fallback);
+}
 
 /**
  * Every published post, newest first, as the server shared it with this

@@ -39,7 +39,11 @@ What the package does by itself once the file is there:
 
 - **Routes** `sitemap.xml`, `robots.txt` and `llms.txt` (named `sitemap`,
   `robots`, `llms`), closed until launch and on any host but `APP_URL`'s.
-- **Shared Inertia props** `name`, `googleRating`, `projectPosts`, `liveMenu` and `seo`.
+- **Shared Inertia props** `name`, `googleRating`, `projectPosts`, `liveMenu`, `siteSettings`, `mapPlace` and `seo`.
+- **Site settings.** The studio keeps values for a site on the platform (Site page → Site settings), laid out like
+  `content/site.json`. `SiteSettings` reads them with the site key (five minutes, last good for a day) and `SiteContent`
+  lays them over the file, so the map, titles and search details change without a deploy. The design imports its file at
+  build time, so a value it draws itself reads `useSiteSetting('area.title', site.area.title)`. Never secrets.
   A site's own `HandleInertiaRequests` is merged over them.
 - **Mail** goes out under the business's name when `MAIL_FROM_NAME` is empty.
 - **Cookie-free first visits.** On a live site, a first visit (no cookie) is
@@ -80,7 +84,7 @@ public function store(EstimateFormRequest $request, DeliverEstimate $deliver): R
 
 | Class | For |
 |-------|-----|
-| `Site\SiteContent` | The content file: `get()`, `serviceOptions()`, `servicePage()`, `redirectFor()`, `mapEmbedUrl()`, `themeColor()` |
+| `Site\SiteContent` | The content file, with the platform's settings over it: `get()`, `serviceOptions()`, `servicePage()`, `redirectFor()`, `mapEmbedUrl()`, `mapPlace()`, `themeColor()` |
 | `Site\Leads\EstimateFormRequest`, `Site\Leads\DeliverEstimate` | The estimate form's fields, and getting it to the business exactly once: the platform forwards it, or the site mails `ESTIMATE_RECIPIENT` |
 | `Site\GoogleRating` | The rating the platform last read, or the one typed into the content file |
 | `Site\ProjectPosts` | Posts about finished jobs, from the platform, with no deploy |
@@ -89,7 +93,7 @@ public function store(EstimateFormRequest $request, DeliverEstimate $deliver): R
 | `Site\Seo\StructuredData` | The JSON-LD graph, plus `faq()` and `post()` nodes a page hands to the seo component |
 
 The TypeScript side is `resources/js/index.ts`: the shared props' types,
-`useProjectPosts()`, `useGoogleRating()`, `useLiveMenu()` with `formatMenuPrice()`, and `estimateForm` (field names,
+`useProjectPosts()`, `useGoogleRating()`, `useLiveMenu()` with `formatMenuPrice()`, `useSiteSetting()`, `useMapPlace()`, and `estimateForm` (field names,
 honeypot, the beacon's attribute). A site aliases it in `vite.config.ts`:
 
 ```ts
